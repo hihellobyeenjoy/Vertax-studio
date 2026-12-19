@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized administrator role record managed server-side.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Admin email address." },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "SUPPORT"] },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["email", "role", "displayName", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private customer account profile document isolated per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "customerCode": { "type": "string" },
+        "displayName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "DISABLED"] },
+        "soundAlerts": { "type": "boolean" },
+        "darkTheme": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customerCode", "displayName", "accountStatus", "soundAlerts", "darkTheme", "createdAt", "updatedAt"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Marketplace digital service listing managed by admins.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "features": { "type": "array" },
+        "requirements": { "type": "array" },
+        "priceLabel": { "type": "string" },
+        "deliveryTime": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "accentHex": { "type": "string" },
+        "active": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "description", "features", "requirements", "iconKey", "accentHex", "active", "featured", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "PromoBanner": {
+      "title": "PromoBanner",
+      "description": "Promotional carousel banner or campaign card.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "badge": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "actionUrl": { "type": "string" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subtitle", "imageKey", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "ServiceOrder": {
+      "title": "ServiceOrder",
+      "description": "Customer digital service order with lifecycle timeline.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string" },
+        "userId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "customerEmail": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "serviceCategory": { "type": "string" },
+        "title": { "type": "string" },
+        "requirements": { "type": "string" },
+        "instructions": { "type": "string" },
+        "referenceLinks": { "type": "array" },
+        "attachments": { "type": "array" },
+        "status": { "type": "string", "enum": ["PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "REJECTED", "CANCEL_REQUESTED"] },
+        "expectedDelivery": { "type": "string" },
+        "adminMessage": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "rating": { "type": "integer" },
+        "feedback": { "type": "string" },
+        "timeline": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "userId", "customerName", "serviceId", "serviceName", "serviceCategory", "title", "requirements", "instructions", "referenceLinks", "attachments", "status", "timeline", "createdAt", "updatedAt"]
+    },
+    "OrderMessage": {
+      "title": "OrderMessage",
+      "description": "Private in-order discussion message between customer and admin.",
+      "type": "object",
+      "properties": {
+        "orderOwnerId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["CUSTOMER", "ADMIN"] },
+        "text": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "attachmentMeta": { "type": "string" },
+        "readByAdmin": { "type": "boolean" },
+        "readByCustomer": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderOwnerId", "senderId", "senderName", "senderRole", "text", "readByAdmin", "readByCustomer", "createdAt"]
+    },
+    "AdminOrderNote": {
+      "title": "AdminOrderNote",
+      "description": "Internal admin-only note for an order.",
+      "type": "object",
+      "properties": {
+        "note": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["note", "updatedBy", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Real-time notification center entry with distinct sound event key.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string", "enum": ["NEW_ORDER", "ORDER_CONFIRMED", "ORDER_REJECTED", "ORDER_PROGRESS", "ORDER_COMPLETED", "SUPPORT_MESSAGE", "CANCEL_REQUEST", "BROADCAST"] },
+        "orderId": { "type": "string" },
+        "soundKey": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "title", "body", "type", "soundKey", "read", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Dynamic app branding, contact methods, maintenance, version, and theme config.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string" },
+        "tagline": { "type": "string" },
+        "announcement": { "type": "string" },
+        "announcementEnabled": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string" },
+        "minAppVersion": { "type": "string" },
+        "latestAppVersion": { "type": "string" },
+        "forceUpdate": { "type": "boolean" },
+        "accentPreset": { "type": "string", "enum": ["VIOLET_CYAN", "COBALT_MINT", "AMETHYST_GOLD"] },
+        "whatsapp": { "type": "string" },
+        "whatsappEnabled": { "type": "boolean" },
+        "telegram": { "type": "string" },
+        "telegramEnabled": { "type": "boolean" },
+        "supportEmail": { "type": "string" },
+        "supportEmailEnabled": { "type": "boolean" },
+        "supportPhone": { "type": "string" },
+        "supportPhoneEnabled": { "type": "boolean" },
+        "websiteUrl": { "type": "string" },
+        "websiteEnabled": { "type": "boolean" },
+        "supportMessage": { "type": "string" },
+        "privacyPolicy": { "type": "string" },
+        "termsText": { "type": "string" },
+        "admobBannerId": { "type": "string" },
+        "admobEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appName", "tagline", "announcement", "announcementEnabled", "maintenanceMode", "maintenanceMessage", "minAppVersion", "latestAppVersion", "forceUpdate", "accentPreset", "whatsapp", "whatsappEnabled", "telegram", "telegramEnabled", "supportEmail", "supportEmailEnabled", "supportPhone", "supportPhoneEnabled", "websiteUrl", "websiteEnabled", "supportMessage", "privacyPolicy", "termsText", "admobBannerId", "admobEnabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": "AdminMember", "description": "Authorized admin roles" },
+    "/users/{userId}": { "schema": "UserProfile", "description": "Private customer profiles" },
+    "/services/{serviceId}": { "schema": "ServiceItem", "description": "Service catalog" },
+    "/banners/{bannerId}": { "schema": "PromoBanner", "description": "Promotional banners" },
+    "/orders/{orderId}": { "schema": "ServiceOrder", "description": "Customer orders" },
+    "/orders/{orderId}/messages/{messageId}": { "schema": "OrderMessage", "description": "In-order private discussion messages" },
+    "/admin_order_notes/{orderId}": { "schema": "AdminOrderNote", "description": "Private admin notes per order" },
+    "/notifications/{notificationId}": { "schema": "AppNotification", "description": "Real-time notifications" },
+    "/app_config/{configId}": { "schema": "AppConfig", "description": "Global dynamic app settings" }
+  }
+}

@@ -1,0 +1,37 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'mahirgamesacc@gmail.com';
+    }
+    function isAllowedFileType() {
+      return request.resource.contentType.matches('image/.*|application/pdf|application/zip|text/plain');
+    }
+
+    // Customer order attachments: max 15 MB, private to owner & admin
+    match /orders/{userId}/{orderId}/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if isSignedIn() && request.auth.uid == userId &&
+                      request.resource.size < 15 * 1024 * 1024 &&
+                      isAllowedFileType();
+    }
+
+    // Public service icons and promotional banner images (admin upload only)
+    match /banners/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() &&
+                      request.resource.size < 10 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*');
+    }
+
+    match /services/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() &&
+                      request.resource.size < 5 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*');
+    }
+  }
+}

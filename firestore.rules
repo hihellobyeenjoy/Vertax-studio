@@ -1,0 +1,318 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email_verified' in request.auth.token &&
+         'email' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         request.auth.token.email == 'mahirgamesacc@gmail.com')
+      );
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUser(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.customerCode is string && data.customerCode.size() >= 4 && data.customerCode.size() <= 24 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24)) &&
+             (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.accountStatus in ['ACTIVE', 'DISABLED'] &&
+             data.soundAlerts is bool &&
+             data.darkTheme is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('lastActiveAt' in data) || (data.lastActiveAt is timestamp && data.lastActiveAt <= request.time));
+    }
+
+    function isValidService(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 80 &&
+             data.description is string && data.description.size() >= 4 && data.description.size() <= 1500 &&
+             data.features is list && data.features.size() <= 12 && (data.features.size() == 0 || data.features[0] is string) &&
+             data.requirements is list && data.requirements.size() <= 12 && (data.requirements.size() == 0 || data.requirements[0] is string) &&
+             (!('priceLabel' in data) || (data.priceLabel is string && data.priceLabel.size() <= 60)) &&
+             (!('deliveryTime' in data) || (data.deliveryTime is string && data.deliveryTime.size() <= 60)) &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             data.accentHex is string && data.accentHex.size() >= 4 && data.accentHex.size() <= 16 &&
+             data.active is bool &&
+             data.featured is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBanner(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.subtitle is string && data.subtitle.size() >= 2 && data.subtitle.size() <= 200 &&
+             (!('badge' in data) || (data.badge is string && data.badge.size() <= 40)) &&
+             data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 60 &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+             (!('actionUrl' in data) || (data.actionUrl is string && data.actionUrl.size() <= 500)) &&
+             data.active is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidOrder(data) {
+      return data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+             (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 30)) &&
+             (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 120)) &&
+             data.serviceId is string && data.serviceId.size() >= 1 && data.serviceId.size() <= 128 &&
+             data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 100 &&
+             data.serviceCategory is string && data.serviceCategory.size() >= 1 && data.serviceCategory.size() <= 80 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.requirements is string && data.requirements.size() >= 10 && data.requirements.size() <= 4000 &&
+             data.instructions is string && data.instructions.size() <= 2000 &&
+             data.referenceLinks is list && data.referenceLinks.size() <= 10 && (data.referenceLinks.size() == 0 || data.referenceLinks[0] is string) &&
+             data.attachments is list && data.attachments.size() <= 8 && (data.attachments.size() == 0 || data.attachments[0] is string) &&
+             data.status in ['PENDING', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED', 'CANCEL_REQUESTED'] &&
+             (!('expectedDelivery' in data) || (data.expectedDelivery is string && data.expectedDelivery.size() <= 60)) &&
+             (!('adminMessage' in data) || (data.adminMessage is string && data.adminMessage.size() <= 1000)) &&
+             (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 1000)) &&
+             (!('rating' in data) || (data.rating is int && data.rating >= 1 && data.rating <= 5)) &&
+             (!('feedback' in data) || (data.feedback is string && data.feedback.size() <= 600)) &&
+             data.timeline is list && data.timeline.size() <= 20 && (data.timeline.size() == 0 || data.timeline[0] is string) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMessage(data) {
+      return data.orderOwnerId is string && data.orderOwnerId.size() >= 1 && data.orderOwnerId.size() <= 128 &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderRole in ['CUSTOMER', 'ADMIN'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+             (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 160)) &&
+             (!('attachmentMeta' in data) || (data.attachmentMeta is string && data.attachmentMeta.size() <= 200)) &&
+             data.readByAdmin is bool &&
+             data.readByCustomer is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAdminNote(data) {
+      return data.note is string && data.note.size() <= 3000 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 800 &&
+             data.type in ['NEW_ORDER', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_PROGRESS', 'ORDER_COMPLETED', 'SUPPORT_MESSAGE', 'CANCEL_REQUEST', 'BROADCAST'] &&
+             (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
+             data.soundKey is string && data.soundKey.size() >= 1 && data.soundKey.size() <= 40 &&
+             data.read is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAppConfig(data) {
+      return data.appName is string && data.appName.size() >= 2 && data.appName.size() <= 40 &&
+             data.tagline is string && data.tagline.size() <= 100 &&
+             data.announcement is string && data.announcement.size() <= 240 &&
+             data.announcementEnabled is bool &&
+             data.maintenanceMode is bool &&
+             data.maintenanceMessage is string && data.maintenanceMessage.size() <= 240 &&
+             data.minAppVersion is string && data.minAppVersion.size() <= 20 &&
+             data.latestAppVersion is string && data.latestAppVersion.size() <= 20 &&
+             data.forceUpdate is bool &&
+             data.accentPreset in ['VIOLET_CYAN', 'COBALT_MINT', 'AMETHYST_GOLD'] &&
+             data.whatsapp is string && data.whatsapp.size() <= 120 &&
+             data.whatsappEnabled is bool &&
+             data.telegram is string && data.telegram.size() <= 120 &&
+             data.telegramEnabled is bool &&
+             data.supportEmail is string && data.supportEmail.size() <= 120 &&
+             data.supportEmailEnabled is bool &&
+             data.supportPhone is string && data.supportPhone.size() <= 40 &&
+             data.supportPhoneEnabled is bool &&
+             data.websiteUrl is string && data.websiteUrl.size() <= 200 &&
+             data.websiteEnabled is bool &&
+             data.supportMessage is string && data.supportMessage.size() <= 400 &&
+             data.privacyPolicy is string && data.privacyPolicy.size() <= 4000 &&
+             data.termsText is string && data.termsText.size() <= 4000 &&
+             data.admobBannerId is string && data.admobBannerId.size() <= 120 &&
+             data.admobEnabled is bool &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTIONS ---
+
+    // 1. Trusted RBAC admins collection (server/console managed only)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // 2. Private customer profiles
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().accountStatus == 'ACTIVE' &&
+                       incoming().keys().hasAll(['userId', 'customerCode', 'displayName', 'accountStatus', 'soundAlerts', 'darkTheme', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'customerCode', 'displayName', 'phoneNumber', 'countryCode', 'email', 'photoUrl', 'accountStatus', 'soundAlerts', 'darkTheme', 'createdAt', 'updatedAt', 'lastActiveAt']) &&
+                       isValidUser(incoming());
+      allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().customerCode == existing().customerCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isOwner(userId) &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phoneNumber', 'countryCode', 'email', 'photoUrl', 'soundAlerts', 'darkTheme', 'updatedAt', 'lastActiveAt']))
+                       );
+      allow delete: if isAdmin();
+    }
+
+    // 3. Service catalog
+    match /services/{serviceId} {
+      allow get: if isSignedIn() && isValidId(serviceId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(serviceId) && isValidService(incoming()) &&
+                       incoming().keys().hasAll(['name', 'category', 'description', 'features', 'requirements', 'iconKey', 'accentHex', 'active', 'featured', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'category', 'description', 'features', 'requirements', 'priceLabel', 'deliveryTime', 'iconKey', 'accentHex', 'active', 'featured', 'sortOrder', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(serviceId) && isValidService(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    // 4. Promotional banners
+    match /banners/{bannerId} {
+      allow get: if isSignedIn() && isValidId(bannerId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(bannerId) && isValidBanner(incoming()) &&
+                       incoming().keys().hasAll(['title', 'subtitle', 'imageKey', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'subtitle', 'badge', 'imageKey', 'imageUrl', 'actionUrl', 'active', 'sortOrder', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(bannerId) && isValidBanner(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
+    // 5. Orders (private between customer owner & admins)
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       !('adminMessage' in incoming()) &&
+                       !('rejectionReason' in incoming()) &&
+                       !('rating' in incoming()) &&
+                       !('feedback' in incoming()) &&
+                       incoming().keys().hasAll(['orderCode', 'userId', 'customerName', 'serviceId', 'serviceName', 'serviceCategory', 'title', 'requirements', 'instructions', 'referenceLinks', 'attachments', 'status', 'timeline', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['orderCode', 'userId', 'customerName', 'customerPhone', 'customerEmail', 'serviceId', 'serviceName', 'serviceCategory', 'title', 'requirements', 'instructions', 'referenceLinks', 'attachments', 'status', 'expectedDelivery', 'timeline', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().orderCode == existing().orderCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status in ['PENDING', 'CONFIRMED'] &&
+                          incoming().status == 'CANCEL_REQUESTED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'timeline', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'COMPLETED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'feedback', 'updatedAt']))
+                       );
+      allow delete: if isAdmin() && isValidId(orderId);
+
+      // 6. Private in-order messages
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(orderId) && isValidId(messageId) &&
+                      (existing().orderOwnerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && isValidId(orderId) &&
+                       (resource.data.orderOwnerId == request.auth.uid || isAdmin());
+        allow create: if isSignedIn() && isValidId(orderId) && isValidId(messageId) &&
+                         isValidMessage(incoming()) &&
+                         incoming().senderId == request.auth.uid &&
+                         exists(/databases/$(database)/documents/orders/$(orderId)) &&
+                         get(/databases/$(database)/documents/orders/$(orderId)).data.userId == incoming().orderOwnerId &&
+                         incoming().keys().hasAll(['orderOwnerId', 'senderId', 'senderName', 'senderRole', 'text', 'readByAdmin', 'readByCustomer', 'createdAt']) &&
+                         incoming().keys().hasOnly(['orderOwnerId', 'senderId', 'senderName', 'senderRole', 'text', 'attachmentName', 'attachmentMeta', 'readByAdmin', 'readByCustomer', 'createdAt']) &&
+                         (
+                           (isAdmin() && incoming().senderRole == 'ADMIN') ||
+                           (incoming().orderOwnerId == request.auth.uid && incoming().senderRole == 'CUSTOMER')
+                         );
+        allow update: if isSignedIn() && isValidId(orderId) && isValidId(messageId) &&
+                         isValidMessage(incoming()) &&
+                         incoming().orderOwnerId == existing().orderOwnerId &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['readByAdmin'])) ||
+                           (existing().orderOwnerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['readByCustomer']))
+                         );
+        allow delete: if isAdmin() && isValidId(orderId) && isValidId(messageId);
+      }
+    }
+
+    // 7. Internal admin-only notes per order
+    match /admin_order_notes/{orderId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(orderId) && isValidAdminNote(incoming()) &&
+                               incoming().keys().hasAll(['note', 'updatedBy', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['note', 'updatedBy', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // 8. Real-time notification center
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (
+        existing().recipientId == request.auth.uid ||
+        existing().recipientId == 'ALL' ||
+        (existing().recipientId == 'ADMINS' && isAdmin()) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.recipientId == request.auth.uid ||
+        resource.data.recipientId == 'ALL' ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) &&
+                       incoming().keys().hasAll(['recipientId', 'title', 'body', 'type', 'soundKey', 'read', 'createdAt']) &&
+                       incoming().keys().hasOnly(['recipientId', 'title', 'body', 'type', 'orderId', 'soundKey', 'read', 'createdAt']) && (
+                         isAdmin() ||
+                         (incoming().recipientId == 'ADMINS' && incoming().type in ['NEW_ORDER', 'SUPPORT_MESSAGE', 'CANCEL_REQUEST'])
+                       );
+      allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) && (
+        isAdmin() ||
+        (existing().recipientId == request.auth.uid &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+         incoming().read == true)
+      );
+      allow delete: if isSignedIn() && isValidId(notificationId) && (
+        isAdmin() || existing().recipientId == request.auth.uid
+      );
+    }
+
+    // 9. Global dynamic app configuration
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(configId) && isValidAppConfig(incoming());
+      allow delete: if false;
+    }
+  }
+}

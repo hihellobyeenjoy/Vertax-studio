@@ -1,0 +1,6 @@
+{
+  "name": "Vortex Studio",
+  "description": "Premium digital services marketplace with real-time order tracking, customer portal, in-order messaging, and role-verified admin control panel backed by Firebase Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
