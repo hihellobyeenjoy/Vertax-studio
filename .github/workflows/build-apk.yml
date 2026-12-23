@@ -22,64 +22,101 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Configure pre-installed Android SDK & install API 37
+      - name: Configure Android SDK & install API 37
         shell: bash
         run: |
+          set -euo pipefail
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_DIR"
           echo "Using Android SDK at: $SDK_DIR"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
 
           SDKMANAGER=""
-          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-          elif command -v sdkmanager >/dev/null 2>&1; then
-            SDKMANAGER="$(command -v sdkmanager)"
-          else
-            CANDIDATE="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
-            if [ -n "$CANDIDATE" ]; then
-              SDKMANAGER="$CANDIDATE"
+          for candidate in \
+            "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
+            "$(command -v sdkmanager 2>/dev/null || true)" \
+            "$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          do
+            if [ -n "$candidate" ] && [ -f "$candidate" ]; then
+              chmod +x "$candidate" || true
+              if "$candidate" --sdk_root="$SDK_DIR" --version >/dev/null 2>&1; then
+                SDKMANAGER="$candidate"
+                break
+              fi
             fi
-          fi
+          done
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "Downloading Android command-line tools..."
+            echo "Downloading fresh Android command-line tools..."
             mkdir -p "$SDK_DIR/cmdline-tools"
+            rm -rf /tmp/cmdtools.zip /tmp/cmdtools_unpack
             curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip" -o /tmp/cmdtools.zip
             unzip -qo /tmp/cmdtools.zip -d /tmp/cmdtools_unpack
             rm -rf "$SDK_DIR/cmdline-tools/latest"
             mv /tmp/cmdtools_unpack/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
             rm -rf /tmp/cmdtools.zip /tmp/cmdtools_unpack
             SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+            chmod +x "$SDKMANAGER"
           fi
 
-          chmod +x "$SDKMANAGER"
+          echo "Using sdkmanager: $SDKMANAGER"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
 
-          echo "Accepting Android SDK licenses..."
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
-          set -o pipefail
+          accept_licenses() {
+            set +o pipefail
+            { yes || true; } | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            set -o pipefail
+          }
 
-          echo "Installing platform-tools, Android 37.0 platform, and Build-Tools 37.0.0..."
-          "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+          install_pkg() {
+            local pkg="$1"
+            local check_path="$2"
+            if [ -n "$check_path" ] && [ -e "$check_path" ]; then
+              echo "Already installed: $pkg"
+              return 0
+            fi
+            for channel in 0 1 2 3; do
+              echo "Installing $pkg (channel $channel)..." | tee -a /tmp/sdk.log
+              accept_licenses
+              if "$SDKMANAGER" --sdk_root="$SDK_DIR" --channel="$channel" "$pkg" >> /tmp/sdk.log 2>&1; then
+                echo "Installed $pkg from channel $channel" | tee -a /tmp/sdk.log
+                return 0
+              fi
+            done
+            return 1
+          }
 
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
-          set -o pipefail
+          : > /tmp/sdk.log
+          accept_licenses
+          install_pkg "platform-tools" "$SDK_DIR/platform-tools/adb"
+          if ! install_pkg "platforms;android-37.0" "$SDK_DIR/platforms/android-37.0/android.jar"; then
+            echo "ERROR: Could not install platforms;android-37.0" | tee -a /tmp/sdk.log
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --channel=3 --list 2>/dev/null | grep -E "platforms;android-3" | tail -n 20 >> /tmp/sdk.log || true
+            exit 1
+          fi
+          if ! install_pkg "build-tools;37.0.0" "$SDK_DIR/build-tools/37.0.0/aapt2"; then
+            echo "ERROR: Could not install build-tools;37.0.0" | tee -a /tmp/sdk.log
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --channel=3 --list 2>/dev/null | grep -E "build-tools;3[5-9]" | tail -n 20 >> /tmp/sdk.log || true
+            exit 1
+          fi
+          accept_licenses
 
           ls -la "$SDK_DIR/platforms/" "$SDK_DIR/build-tools/"
 
       - name: Restore debug keystore
         shell: bash
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
           if [ -f debug.keystore.base64 ]; then
             echo "Restoring debug.keystore from debug.keystore.base64..."
-            base64 -di debug.keystore.base64 > debug.keystore
-          elif [ -n "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" ]; then
+            tr -d ' \t\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ -n "${DEBUG_KEYSTORE_B64:-}" ]; then
             echo "Restoring debug.keystore from GitHub secret..."
-            printf '%s' "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -di > debug.keystore
+            printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > debug.keystore
           elif [ ! -f debug.keystore ]; then
             echo "Generating fallback debug.keystore..."
             keytool -genkeypair -v \
@@ -92,15 +129,20 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-          echo "### Signing Certificate Fingerprints" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" >> "$GITHUB_STEP_SUMMARY" || true
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          test -s debug.keystore
+          FINGERPRINTS="$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E 'SHA1:|SHA256:')"
+          echo "$FINGERPRINTS"
+          {
+            echo "### Signing Certificate Fingerprints"
+            echo '```'
+            echo "$FINGERPRINTS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.3.1'
+          gradle-home-cache-cleanup: true
 
       - name: Ensure .env placeholder exists
         shell: bash
@@ -110,20 +152,27 @@ jobs:
       - name: Build Debug APK
         shell: bash
         run: |
-          if [ -f ./gradlew ]; then
+          set -euo pipefail
+          : > /tmp/build.log
+          if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             sed -i 's/\r$//' ./gradlew
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace --no-configuration-cache
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace --no-configuration-cache 2>&1 | tee /tmp/build.log
           else
-            gradle :app:assembleDebug --no-daemon --stacktrace --no-configuration-cache
+            echo "ERROR: gradlew or gradle-wrapper.jar is missing." | tee -a /tmp/build.log
+            exit 1
           fi
 
       - name: Verify APK output
         shell: bash
         run: |
+          set -euo pipefail
           ls -lh app/build/outputs/apk/debug/
-          echo "### Download Ready" >> "$GITHUB_STEP_SUMMARY"
-          echo "Scroll down to **Artifacts** and tap **VortexStudio-APK** to download and install on your Android phone." >> "$GITHUB_STEP_SUMMARY"
+          compgen -G "app/build/outputs/apk/debug/*.apk" > /dev/null
+          {
+            echo "### Download Ready"
+            echo "Scroll down to **Artifacts** and tap **VortexStudio-APK** to download and install on your Android phone."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -137,5 +186,19 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          echo "### Build Failed" >> "$GITHUB_STEP_SUMMARY"
-          echo "Open the red step above to see the exact error message and share a screenshot here." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Build Failed"
+            echo "Share a screenshot of this summary below to fix it immediately."
+            if [ -s /tmp/sdk.log ]; then
+              echo "#### Android SDK Log (last 30 lines)"
+              echo '```'
+              tail -n 30 /tmp/sdk.log
+              echo '```'
+            fi
+            if [ -s /tmp/build.log ]; then
+              echo "#### Gradle Build Log (last 40 lines)"
+              echo '```'
+              tail -n 40 /tmp/build.log
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
